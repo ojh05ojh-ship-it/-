@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>비트코인 가격 알림</title>
+<style>
+  :root {
+    --page:           #f9f9f7;
+    --surface:        #fcfcfb;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series:         #2a78d6;
+    --up:             #d03b3b;   /* 상승 = 빨강 (국내 관례) */
+    --down:           #1c5cab;   /* 하락 = 파랑 */
+    --accent:         #2a78d6;
+    --accent-ink:     #ffffff;
+    --danger:         #d03b3b;
+    --badge-wait-bg:  #eef4fc;
+    --badge-hit-bg:   #fdeeee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:           #0d0d0d;
+      --surface:        #1a1a19;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series:         #3987e5;
+      --up:             #e66767;
+      --down:           #5598e7;
+      --accent:         #3987e5;
+      --accent-ink:     #ffffff;
+      --danger:         #e66767;
+      --badge-wait-bg:  #1d2836;
+      --badge-hit-bg:   #342020;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 700; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+  .status.ok .dot { background: #0ca30c; }
+  .status.err .dot { background: var(--danger); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 12px; }
+
+  /* 현재가 */
+  .price-main { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; }
+  .price-sub { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; margin-top: 4px; }
+  .price-change { font-size: 1rem; font-weight: 600; }
+  .price-change.up   { color: var(--up); }
+  .price-change.down { color: var(--down); }
+  .price-usd { font-size: 0.95rem; color: var(--text-secondary); }
+  .price-range { margin-top: 12px; display: flex; gap: 24px; font-size: 0.85rem; color: var(--text-muted); }
+  .price-range b { color: var(--text-secondary); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* 차트 */
+  .chart-box { position: relative; }
+  .chart-box svg { display: block; width: 100%; height: auto; }
+  .chart-tooltip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 0.78rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15); white-space: nowrap; z-index: 2;
+  }
+  .chart-tooltip .t-time { color: var(--text-muted); }
+  .chart-tooltip .t-price { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart-empty { color: var(--text-muted); font-size: 0.85rem; padding: 24px 0; text-align: center; }
+
+  /* 알림 폼 */
+  form.alert-form { display: flex; flex-wrap: wrap; gap: 8px; }
+  form.alert-form select, form.alert-form input, form.alert-form button {
+    font: inherit; font-size: 0.9rem;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--page); color: var(--text-primary);
+    padding: 9px 12px;
+  }
+  form.alert-form input[type=number] { flex: 1; min-width: 140px; font-variant-numeric: tabular-nums; }
+  form.alert-form input:focus, form.alert-form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  form.alert-form button {
+    background: var(--accent); color: var(--accent-ink); border-color: transparent;
+    font-weight: 600; cursor: pointer;
+  }
+  form.alert-form button:hover { filter: brightness(1.08); }
+  .form-hint { margin-top: 10px; font-size: 0.78rem; color: var(--text-muted); }
+  .perm-btn {
+    margin-top: 10px; font: inherit; font-size: 0.8rem; cursor: pointer;
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-secondary); padding: 6px 12px;
+  }
+  .perm-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 알림 목록 */
+  ul.alert-list { list-style: none; }
+  ul.alert-list li {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--grid);
+  }
+  ul.alert-list li:last-child { border-bottom: none; }
+  .a-desc { flex: 1; min-width: 0; }
+  .a-cond { font-weight: 600; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+  .a-meta { font-size: 0.78rem; color: var(--text-muted); }
+  .a-badge {
+    font-size: 0.72rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; flex-shrink: 0;
+  }
+  .a-badge.wait { background: var(--badge-wait-bg); color: var(--accent); }
+  .a-badge.hit  { background: var(--badge-hit-bg);  color: var(--danger); }
+  .a-actions button {
+    font: inherit; font-size: 0.78rem; cursor: pointer;
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-secondary); padding: 5px 10px; margin-left: 6px;
+  }
+  .a-actions button:hover { border-color: var(--accent); color: var(--accent); }
+  .a-actions button.del:hover { border-color: var(--danger); color: var(--danger); }
+  .empty { color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 12px 0; }
+
+  /* 토스트 */
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+  .toast {
+    background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--danger);
+    border-radius: 10px; padding: 12px 16px; max-width: 320px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2); font-size: 0.88rem;
+    animation: slidein 0.25s ease;
+  }
+  .toast b { font-variant-numeric: tabular-nums; }
+  @keyframes slidein { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  footer { text-align: center; font-size: 0.75rem; color: var(--text-muted); margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>₿ 비트코인 가격 알림</h1>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">연결 중…</span></div>
+  </header>
+
+  <section class="card" aria-label="현재가">
+    <h2>비트코인 현재가 (업비트 KRW · 바이낸스 USD)</h2>
+    <div class="price-main" id="priceKrw">—</div>
+    <div class="price-sub">
+      <span class="price-change" id="priceChange"></span>
+      <span class="price-usd" id="priceUsd"></span>
+    </div>
+    <div class="price-range">
+      <span>24h 최고 <b id="high24">—</b></span>
+      <span>24h 최저 <b id="low24">—</b></span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="가격 차트">
+    <h2>최근 1시간 가격 추이 (KRW)</h2>
+    <div class="chart-box" id="chartBox">
+      <div class="chart-empty" id="chartEmpty">가격 데이터를 불러오는 중…</div>
+      <div class="chart-tooltip" id="chartTip"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="알림 추가">
+    <h2>가격 알림 추가</h2>
+    <form class="alert-form" id="alertForm">
+      <select id="fCurrency" aria-label="통화">
+        <option value="KRW">KRW (원)</option>
+        <option value="USD">USD (달러)</option>
+      </select>
+      <select id="fDir" aria-label="조건">
+        <option value="above">이상이면</option>
+        <option value="below">이하이면</option>
+      </select>
+      <input type="number" id="fTarget" min="0" step="any" placeholder="목표 가격" required aria-label="목표 가격">
+      <button type="submit">알림 추가</button>
+    </form>
+    <div class="form-hint">가격이 조건을 충족하면 브라우저 알림과 소리로 알려드립니다. 알림은 이 브라우저에 저장됩니다.</div>
+    <button class="perm-btn" id="permBtn" hidden>🔔 브라우저 알림 권한 허용하기</button>
+  </section>
+
+  <section class="card" aria-label="알림 목록">
+    <h2>내 알림</h2>
+    <ul class="alert-list" id="alertList"></ul>
+    <div class="empty" id="alertEmpty">등록된 알림이 없습니다. 위에서 목표 가격을 추가해 보세요.</div>
+  </section>
+
+  <footer>시세 출처: 업비트(KRW-BTC) · 바이낸스(BTCUSDT) — 5초마다 갱신 · 데이터는 이 브라우저에만 저장됩니다</footer>
+</div>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+
+/* ---------- 상태 ---------- */
+const POLL_MS = 5000;
+const state = {
+  krw: null, usd: null,
+  changeRate: null, changePrice: null,  // 업비트 전일 대비
+  high24: null, low24: null,
+  history: [],                          // {t, p} 최근 1시간 KRW
+  lastOk: 0,
+};
+let alerts = loadAlerts();
+
+/* ---------- 유틸 ---------- */
+const $ = id => document.getElementById(id);
+const fmtKrw = v => "₩" + Math.round(v).toLocaleString("ko-KR");
+const fmtUsd = v => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtPrice = (v, cur) => cur === "KRW" ? fmtKrw(v) : fmtUsd(v);
+const fmtEok = v => (v / 1e8).toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + "억";
+const fmtTime = t => {
+  const d = new Date(t);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+};
+
+function loadAlerts() {
+  try { return JSON.parse(localStorage.getItem("btc-alerts") || "[]"); }
+  catch { return []; }
+}
+function saveAlerts() {
+  localStorage.setItem("btc-alerts", JSON.stringify(alerts));
+}
+
+/* ---------- 시세 조회 ---------- */
+async function fetchUpbit() {
+  const res = await fetch("https://api.upbit.com/v1/ticker?markets=KRW-BTC");
+  if (!res.ok) throw new Error("upbit " + res.status);
+  const [d] = await res.json();
+  state.krw = d.trade_price;
+  state.changeRate = d.signed_change_rate;
+  state.changePrice = d.signed_change_price;
+  state.high24 = d.high_price;
+  state.low24 = d.low_price;
+  pushHistory(Date.now(), d.trade_price);
+}
+
+async function fetchBinance() {
+  const res = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT");
+  if (!res.ok) throw new Error("binance " + res.status);
+  const d = await res.json();
+  state.usd = parseFloat(d.price);
+}
+
+async function fetchInitialHistory() {
+  // 최근 60분 분봉으로 차트 초기화
+  const res = await fetch("https://api.upbit.com/v1/candles/minutes/1?market=KRW-BTC&count=60");
+  if (!res.ok) throw new Error("candles " + res.status);
+  const rows = await res.json();
+  state.history = rows
+    .map(r => ({ t: new Date(r.candle_date_time_utc + "Z").getTime(), p: r.trade_price }))
+    .sort((a, b) => a.t - b.t);
+}
+
+function pushHistory(t, p) {
+  state.history.push({ t, p });
+  const cutoff = t - 60 * 60 * 1000;
+  while (state.history.length && state.history[0].t < cutoff) state.history.shift();
+}
+
+async function poll() {
+  const results = await Promise.allSettled([fetchUpbit(), fetchBinance()]);
+  const okCount = results.filter(r => r.status === "fulfilled").length;
+  if (okCount > 0) {
+    state.lastOk = Date.now();
+    setStatus("ok", "실시간 · " + fmtTime(Date.now()));
+  } else {
+    setStatus("err", "연결 오류 — 재시도 중");
+  }
+  renderPrice();
+  renderChart();
+  checkAlerts();
+}
+
+function setStatus(cls, text) {
+  const el = $("status");
+  el.className = "status " + cls;
+  $("statusText").textContent = text;
+}
+
+/* ---------- 렌더링 ---------- */
+function renderPrice() {
+  if (state.krw != null) {
+    $("priceKrw").textContent = fmtKrw(state.krw);
+    document.title = fmtKrw(state.krw) + " · 비트코인 가격 알림";
+  }
+  const ch = $("priceChange");
+  if (state.changeRate != null) {
+    const up = state.changeRate >= 0;
+    ch.className = "price-change " + (up ? "up" : "down");
+    ch.textContent = (up ? "▲ " : "▼ ") +
+      Math.abs(state.changePrice).toLocaleString("ko-KR") + "원 (" +
+      (up ? "+" : "-") + Math.abs(state.changeRate * 100).toFixed(2) + "%) 전일 대비";
+  }
+  if (state.usd != null) $("priceUsd").textContent = fmtUsd(state.usd);
+  if (state.high24 != null) $("high24").textContent = fmtKrw(state.high24);
+  if (state.low24 != null) $("low24").textContent = fmtKrw(state.low24);
+}
+
+/* ---------- 차트 (SVG 라인) ---------- */
+const CH = { w: 680, h: 220, top: 12, right: 76, bottom: 26, left: 8 };
+
+function renderChart() {
+  const box = $("chartBox");
+  const tip = $("chartTip");
+  const data = state.history;
+  if (data.length < 2) return;
+  $("chartEmpty").style.display = "none";
+
+  const { w, h, top, right, bottom, left } = CH;
+  const iw = w - left - right, ih = h - top - bottom;
+  const t0 = data[0].t, t1 = data[data.length - 1].t;
+  let pMin = Math.min(...data.map(d => d.p));
+  let pMax = Math.max(...data.map(d => d.p));
+  if (pMin === pMax) { pMin -= 1; pMax += 1; }
+  const pad = (pMax - pMin) * 0.08;
+  pMin -= pad; pMax += pad;
+
+  const x = t => left + ((t - t0) / (t1 - t0)) * iw;
+  const y = p => top + (1 - (p - pMin) / (pMax - pMin)) * ih;
+
+  // y축 눈금 3개
+  const yTicks = [pMin + (pMax - pMin) * 0.1, (pMin + pMax) / 2, pMax - (pMax - pMin) * 0.1];
+  // x축 눈금: 처음/중간/끝
+  const xTicks = [t0, (t0 + t1) / 2, t1];
+
+  const path = data.map((d, i) => (i ? "L" : "M") + x(d.t).toFixed(1) + " " + y(d.p).toFixed(1)).join("");
+  const last = data[data.length - 1];
+
+  // 활성 KRW 알림 목표선 (범위 안에 있을 때만)
+  const targetLines = alerts
+    .filter(a => !a.triggered && a.currency === "KRW" && a.target >= pMin && a.target <= pMax)
+    .map(a =>
+      `<line x1="${left}" x2="${left + iw}" y1="${y(a.target).toFixed(1)}" y2="${y(a.target).toFixed(1)}"
+        stroke="var(--baseline)" stroke-dasharray="4 4" stroke-width="1"/>
+       <text x="${left + 4}" y="${(y(a.target) - 4).toFixed(1)}" font-size="10" fill="var(--text-muted)">목표 ${fmtEok(a.target)}</text>`
+    ).join("");
+
+  box.querySelectorAll("svg").forEach(s => s.remove());
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "최근 1시간 비트코인 원화 가격 라인 차트");
+  svg.innerHTML =
+    yTicks.map(p =>
+      `<line x1="${left}" x2="${left + iw}" y1="${y(p).toFixed(1)}" y2="${y(p).toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>
+       <text x="${left + iw + 6}" y="${(y(p) + 3.5).toFixed(1)}" font-size="10" fill="var(--text-muted)">${fmtEok(p)}</text>`
+    ).join("") +
+    xTicks.map(t =>
+      `<text x="${x(t).toFixed(1)}" y="${h - 8}" font-size="10" fill="var(--text-muted)" text-anchor="middle">${fmtTime(t)}</text>`
+    ).join("") +
+    targetLines +
+    `<path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round"/>` +
+    `<circle cx="${x(last.t).toFixed(1)}" cy="${y(last.p).toFixed(1)}" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/>` +
+    `<line id="crosshair" y1="${top}" y2="${top + ih}" stroke="var(--baseline)" stroke-width="1" style="display:none"/>` +
+    `<circle id="hoverDot" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2" style="display:none"/>`;
+  box.appendChild(svg);
+
+  // 호버: 크로스헤어 + 툴팁
+  const cross = svg.querySelector("#crosshair");
+  const hdot = svg.querySelector("#hoverDot");
+  svg.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect();
+    const mx = ((ev.clientX - r.left) / r.width) * w;
+    const t = t0 + ((mx - left) / iw) * (t1 - t0);
+    let best = data[0];
+    for (const d of data) if (Math.abs(d.t - t) < Math.abs(best.t - t)) best = d;
+    const bx = x(best.t), by = y(best.p);
+    cross.setAttribute("x1", bx); cross.setAttribute("x2", bx);
+    cross.style.display = "";
+    hdot.setAttribute("cx", bx); hdot.setAttribute("cy", by);
+    hdot.style.display = "";
+    tip.innerHTML = `<div class="t-time">${fmtTime(best.t)}</div><div class="t-price">${fmtKrw(best.p)}</div>`;
+    tip.style.display = "block";
+    const px = (bx / w) * r.width;
+    tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth - 4) + "px";
+    tip.style.top = Math.max(0, (by / h) * r.height - 40) + "px";
+  });
+  svg.addEventListener("pointerleave", () => {
+    cross.style.display = "none";
+    hdot.style.display = "none";
+    tip.style.display = "none";
+  });
+}
+
+/* ---------- 알림 로직 ---------- */
+function checkAlerts() {
+  let changed = false;
+  for (const a of alerts) {
+    if (a.triggered) continue;
+    const price = a.currency === "KRW" ? state.krw : state.usd;
+    if (price == null) continue;
+    const hit = a.dir === "above" ? price >= a.target : price <= a.target;
+    if (hit) {
+      a.triggered = true;
+      a.triggeredAt = Date.now();
+      a.triggeredPrice = price;
+      changed = true;
+      fireAlert(a);
+    }
+  }
+  if (changed) { saveAlerts(); renderAlerts(); }
+}
+
+function alertText(a) {
+  return "BTC " + fmtPrice(a.target, a.currency) + " " + (a.dir === "above" ? "이상" : "이하");
+}
+
+function fireAlert(a) {
+  const body = "현재가 " + fmtPrice(a.triggeredPrice, a.currency) + " — 목표 조건 도달!";
+  if ("Notification" in window && Notification.permission === "granted") {
+    try { new Notification("🔔 " + alertText(a), { body }); } catch {}
+  }
+  toast("🔔 <b>" + alertText(a) + "</b><br>" + body);
+  beep();
+}
+
+function toast(html) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = html;
+  $("toasts").appendChild(el);
+  setTimeout(() => el.remove(), 8000);
+}
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18, 0.36].forEach((dt, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880 + i * 110;
+      o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.001, ctx.currentTime + dt);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dt + 0.15);
+      o.start(ctx.currentTime + dt); o.stop(ctx.currentTime + dt + 0.16);
+    });
+  } catch {}
+}
+
+function renderAlerts() {
+  const list = $("alertList");
+  list.innerHTML = "";
+  $("alertEmpty").style.display = alerts.length ? "none" : "";
+  for (const a of alerts) {
+    const li = document.createElement("li");
+    const meta = a.triggered
+      ? fmtTime(a.triggeredAt) + " 발동 · 당시 " + fmtPrice(a.triggeredPrice, a.currency)
+      : fmtTime(a.createdAt) + " 등록";
+    li.innerHTML =
+      `<div class="a-desc">
+         <div class="a-cond">${alertText(a)}</div>
+         <div class="a-meta">${meta}</div>
+       </div>
+       <span class="a-badge ${a.triggered ? "hit" : "wait"}">${a.triggered ? "발동됨" : "대기중"}</span>
+       <span class="a-actions">
+         ${a.triggered ? '<button data-act="rearm">다시 켜기</button>' : ""}
+         <button class="del" data-act="del">삭제</button>
+       </span>`;
+    li.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.act === "del") alerts = alerts.filter(x => x !== a);
+        else { a.triggered = false; delete a.triggeredAt; delete a.triggeredPrice; }
+        saveAlerts(); renderAlerts(); renderChart();
+      });
+    });
+    list.appendChild(li);
+  }
+}
+
+/* ---------- 폼 & 권한 ---------- */
+$("alertForm").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const target = parseFloat($("fTarget").value);
+  if (!isFinite(target) || target <= 0) return;
+  alerts.push({
+    id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+    currency: $("fCurrency").value,
+    dir: $("fDir").value,
+    target,
+    triggered: false,
+    createdAt: Date.now(),
+  });
+  saveAlerts(); renderAlerts(); renderChart();
+  $("fTarget").value = "";
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().then(updatePermBtn);
+  }
+});
+
+function updatePermBtn() {
+  const btn = $("permBtn");
+  btn.hidden = !("Notification" in window) || Notification.permission !== "default";
+}
+$("permBtn").addEventListener("click", () => Notification.requestPermission().then(updatePermBtn));
+
+/* ---------- 시작 ---------- */
+updatePermBtn();
+renderAlerts();
+fetchInitialHistory().catch(() => {}).finally(() => {
+  poll();
+  setInterval(poll, POLL_MS);
+});
+</script>
+</body>
+</html>
